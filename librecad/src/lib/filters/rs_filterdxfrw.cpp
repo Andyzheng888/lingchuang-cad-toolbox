@@ -4325,7 +4325,25 @@ bool RS_FilterDXFRW::fileImport(RS_Graphic &g, const QString &file,
     if (RS_DEBUG->getLevel() == RS_Debug::D_DEBUGGING)
       dwgr.setDebug(DRW::DebugLevel::Debug);
     const auto dwgReadStart = std::chrono::steady_clock::now();
-    bool success = dwgr.read(this, true);
+    const bool success = [&] {
+#ifdef Q_OS_WIN
+      // Large R13-R2000 drawings use physical offsets for individual records.
+      // Let Windows page those reads from disk instead of seeking the shared
+      // input stream for each bit-field. QFile owns the view during readBuffer.
+      if (magicVersion == 1012 || magicVersion == 1014 || magicVersion == 1015) {
+        QFile source(file);
+        if (source.open(QIODevice::ReadOnly)) {
+          const qint64 bytes = source.size();
+          if (bytes > 64LL * 1024 * 1024) {
+            if (auto *mapped = source.map(0, bytes)) {
+              return dwgr.readBuffer(mapped, static_cast<quint64>(bytes), this, true);
+            }
+          }
+        }
+      }
+#endif
+      return dwgr.read(this, true);
+    }();
     if (DRW_LoadProgress::cancelled()) return false;
     DRW_LoadProgress::setPhase(DRW_LoadProgress::Phase::Expanding);
     if (std::getenv("LC_IMPORT_BENCH") != nullptr) {

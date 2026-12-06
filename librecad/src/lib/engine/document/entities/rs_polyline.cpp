@@ -619,7 +619,7 @@ void RS_Polyline::move(const RS_Vector& offset) {
     RS_EntityContainer::move(offset);
     m_data.startpoint.move(offset);
     m_data.endpoint.move(offset);
-    calculateBorders();
+    if (!getAutoUpdateBorders()) calculateBorders();
 }
 
 void RS_Polyline::rotate(const RS_Vector& center, const double angle) {
@@ -630,7 +630,7 @@ void RS_Polyline::rotate(const RS_Vector& center, const RS_Vector& angleVector) 
     RS_EntityContainer::rotate(center, angleVector);
     m_data.startpoint.rotate(center, angleVector);
     m_data.endpoint.rotate(center, angleVector);
-    calculateBorders();
+    if (!getAutoUpdateBorders()) calculateBorders();
 }
 
 void RS_Polyline::scale(const RS_Vector& center, const RS_Vector& factor) {
@@ -653,7 +653,8 @@ void RS_Polyline::scale(const RS_Vector& center, const RS_Vector& factor) {
     RS_EntityContainer::scale(center, factor);
     m_data.startpoint.scale(center, factor);
     m_data.endpoint.scale(center, factor);
-    calculateBorders();
+    const bool applied = std::abs(factor.x) > RS_TOLERANCE && std::abs(factor.y) > RS_TOLERANCE;
+    if (!applied || !getAutoUpdateBorders()) calculateBorders();
 }
 
 bool RS_Polyline::containsArc() const {

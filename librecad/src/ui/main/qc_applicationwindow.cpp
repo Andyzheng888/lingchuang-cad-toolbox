@@ -31,6 +31,9 @@
 #include "qc_applicationwindow.h"
 #include "drw_loadprogress.h"
 #include <QElapsedTimer>
+#include <QFile>
+#include <QImage>
+#include <QtEndian>
 #include <QLabel>
 #include <QProgressBar>
 #include <QDialog>
@@ -1780,6 +1783,62 @@ int QC_ApplicationWindow::maybeSurfaceBlocksDock(RS_Graphic *graphic) {
 }
 
 namespace {
+// R13 through R2000 store an absolute preview-directory pointer at byte 13.
+// Read only the directory and a bounded Windows DIB. The embedded image is
+// the author's last saved view and is independent of the editable document.
+static QImage savedDwgThumbnail(const QString& path) {
+    QFile file(path);
+    if (!file.open(QIODevice::ReadOnly)) return {};
+    const QByteArray header = file.read(17);
+    if (header.size() != 17) return {};
+    const QByteArray version = header.left(6);
+    if (version != "AC1012" && version != "AC1014" && version != "AC1015") return {};
+    const qint64 start = qFromLittleEndian<quint32>(header.constData() + 13);
+    if (start < 17 || !file.seek(start)) return {};
+    const QByteArray directory = file.read(21);
+    static const QByteArray sentinel = QByteArray::fromHex("1f256d07d43628289d57ca3f9d44102b");
+    if (directory.size() != 21 || !directory.startsWith(sentinel)) return {};
+    const qint64 end = start + 20 + qFromLittleEndian<quint32>(directory.constData() + 16);
+    const int entries = static_cast<quint8>(directory[20]);
+    const qint64 payload = file.pos() + entries * 9;
+    if (end > file.size() || payload > end) return {};
+    const QByteArray table = file.read(entries * 9);
+    if (table.size() != entries * 9) return {};
+    for (int i = 0; i < entries; ++i) {
+        const char* entry = table.constData() + 9 * i;
+        if (entry[0] != 2) continue;
+        const qint64 pos = qFromLittleEndian<quint32>(entry + 1);
+        const qint64 size = qFromLittleEndian<quint32>(entry + 5);
+        if (pos < payload || size < 40 || size > 4 * 1024 * 1024 ||
+            pos + size > end || !file.seek(pos)) continue;
+        const QByteArray dib = file.read(size);
+        if (dib.size() != size) continue;
+        const char* d = dib.constData();
+        const int width = qFromLittleEndian<qint32>(d + 4);
+        const int height = qFromLittleEndian<qint32>(d + 8);
+        const int depth = qFromLittleEndian<quint16>(d + 14);
+        if (qFromLittleEndian<quint32>(d) != 40 || width <= 0 || width > 2048 ||
+            height <= 0 || height > 2048 || qFromLittleEndian<quint16>(d + 12) != 1 ||
+            qFromLittleEndian<quint32>(d + 16) != 0 ||
+            (depth != 1 && depth != 4 && depth != 8 && depth != 24)) continue;
+        const quint32 colorsUsed = qFromLittleEndian<quint32>(d + 32);
+        const quint32 maxColors = depth <= 8 ? (1u << depth) : 0u;
+        if (colorsUsed > maxColors) continue;
+        const qint64 paletteBytes = 4 * (colorsUsed ? colorsUsed : maxColors);
+        const qint64 stride = ((width * depth + 31) / 32) * 4;
+        if (40 + paletteBytes + stride * height > size) continue;
+        QByteArray bmp(14, '\0');
+        bmp[0] = 'B';
+        bmp[1] = 'M';
+        qToLittleEndian<quint32>(14 + size, bmp.data() + 2);
+        qToLittleEndian<quint32>(14 + 40 + paletteBytes, bmp.data() + 10);
+        bmp.append(dib);
+        QImage image = QImage::fromData(bmp, "BMP");
+        if (!image.isNull()) return image;
+    }
+    return {};
+}
+
 class DrawingLoadDialog final : public QDialog, public DRW_LoadProgress {
 public:
     DrawingLoadDialog(QWidget* parent, const QString& filename) : QDialog(parent) {
@@ -1787,9 +1846,18 @@ public:
         setWindowModality(Qt::ApplicationModal);
         setMinimumWidth(340);
         auto* layout = new QVBoxLayout(this);
-        auto* name = new QLabel(filename, this);
+        auto* name = new QLabel(QFileInfo(filename).fileName(), this);
         name->setTextFormat(Qt::PlainText);
         layout->addWidget(name);
+        const QImage thumbnail = savedDwgThumbnail(filename);
+        if (!thumbnail.isNull()) {
+            layout->addWidget(new QLabel(tr("文件内嵌预览"), this));
+            auto* preview = new QLabel(this);
+            preview->setAlignment(Qt::AlignCenter);
+            preview->setPixmap(QPixmap::fromImage(thumbnail).scaled(
+                QSize(340, 160), Qt::KeepAspectRatio, Qt::SmoothTransformation));
+            layout->addWidget(preview);
+        }
         status = new QLabel(this);
         layout->addWidget(status);
         auto* bar = new QProgressBar(this);
@@ -1863,7 +1931,7 @@ void QC_ApplicationWindow::openFile(const QString& fileName, const RS2::FormatTy
 
     std::unique_ptr<DrawingLoadDialog> progress;
     if (QFileInfo(fileName).suffix().compare(QStringLiteral("dwg"), Qt::CaseInsensitive) == 0) {
-        progress = std::make_unique<DrawingLoadDialog>(this, QFileInfo(fileName).fileName());
+        progress = std::make_unique<DrawingLoadDialog>(this, fileName);
         progress->setObjectName(QStringLiteral("dwgLoadDialog"));
     }
     const auto w = createNewDrawingWindow(nullptr, fileName);
