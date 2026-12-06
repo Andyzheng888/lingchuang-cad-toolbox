@@ -1,3 +1,4 @@
+# Modified by the LingChuang CAD Toolbox project on 2026-12-06.
 # LibreCAD project file
 # (c) Ries van Twisk (librecad@rvt.dds.nl)
 TEMPLATE = app
@@ -135,7 +136,7 @@ win32 {
     }
 
     RC_FILE = ../res/images/librecad.rc
-    RC_ICONS = ../res/images/librecad.ico
+    RC_ICONS = ../res/lingchuang/application.ico
     contains(DISABLE_POSTSCRIPT, false) {
         QMAKE_POST_LINK = "$$_PRO_FILE_PWD_/../../scripts/postprocess-win.bat" $$LC_VERSION
     }
@@ -723,6 +724,7 @@ HEADERS += \
     ui/lc_uiutils.h \
     ui/main/fontviewer/lc_fontfileviewer.h \
     ui/main/init/lc_applicationwindowinitializer.h \
+    ui/main/init/lc_lingchuangworkbench.h \
     ui/main/support/lc_appwindowdialogsinvoker.h \
     ui/main/lc_appwindowaware.h \
     ui/main/lc_defaultactioncontext.h \
@@ -1169,6 +1171,7 @@ SOURCES += \
     ui/lc_uiutils.cpp \
     ui/main/fontviewer/lc_fontfileviewer.cpp \
     ui/main/init/lc_applicationwindowinitializer.cpp \
+    ui/main/init/lc_lingchuangworkbench.cpp \
     ui/main/support/lc_appwindowdialogsinvoker.cpp \
     ui/main/lc_appwindowaware.cpp \
     ui/main/lc_defaultactioncontext.cpp \

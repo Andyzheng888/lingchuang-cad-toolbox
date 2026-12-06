@@ -1,3 +1,4 @@
+// Modified by the LingChuang CAD Toolbox project on 2026-12-06.
 /*******************************************************************************
  *
  This file is part of the LibreCAD project, a 2D CAD program
@@ -34,6 +35,7 @@
 #include "lc_gridviewinvoker.h"
 #include "lc_infocursorsettingsmanager.h"
 #include "lc_lastopenfilesopener.h"
+#include "lc_lingchuangworkbench.h"
 #include "lc_menufactory.h"
 #include "lc_optionswidgetsholder.h"
 #include "lc_plugininvoker.h"
@@ -87,6 +89,7 @@ void LC_ApplicationWindowInitializer::initApplication(){
     initPropertySheetWidget();
     initDialogFactory();
     initRecentFilesList();
+    installLingChuangWorkbench(*m_appWin);
     m_appWin->initializeDockLayout();
     m_appWin->initSettings();
     loadCmdWidgetVariablesFile();
@@ -158,10 +161,10 @@ void LC_ApplicationWindowInitializer::initCentralWidget(){
 
     LC_GROUP("WindowOptions");
     m_appWin->setTabLayout(static_cast<RS2::TabShape>(LC_GET_INT("TabShape", RS2::Triangular)),
-                 static_cast<RS2::TabPosition>(LC_GET_INT("TabPosition", RS2::West)));
+                 static_cast<RS2::TabPosition>(LC_GET_INT("TabPosition", RS2::North)));
     LC_GROUP_END();
 
-    const bool tabMode = LC_GET_ONE_BOOL("Startup", "TabMode", false);
+    const bool tabMode = LC_GET_ONE_BOOL("Startup", "TabMode", true);
     if (tabMode) {
         m_appWin->setupCADAreaTabbar();
     }

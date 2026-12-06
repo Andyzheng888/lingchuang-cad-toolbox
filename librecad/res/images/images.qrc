@@ -1,6 +1,9 @@
+<!-- Modified by the LingChuang CAD Toolbox project on 2026-12-06. -->
 <RCC>
     <qresource prefix="/images">
         <file>librecad.png</file>
+        <file alias="lingchuang-application.png">../lingchuang/application.png</file>
+        <file alias="lingchuang-tray.ico">../lingchuang/tray.ico</file>
         <file>intro_librecad.png</file>
         <file>librecad01_alpha.png</file>
         <file>librecad01_beta.png</file>

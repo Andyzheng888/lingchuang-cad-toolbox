@@ -1,3 +1,4 @@
+// Modified by the LingChuang CAD Toolbox project on 2026-12-06.
 /******************************************************************************
 **  libDXFrw - Library to read/write DXF files (ascii & binary)              **
 **                                                                           **
@@ -1480,8 +1481,9 @@ bool dxfRW::writeImpl(DRW_Interface *interface_, DRW::Version ver, bool bin,
     version = ver;
     binFile = bin;
     iface = interface_;
-    DwgDxfOutputTransaction output(
-        fileName, binFile ? std::ios::binary : std::ios::openmode(0));
+    // Back-patching $HANDSEED needs physical byte offsets. Keep the explicit
+    // ASCII line feeds unchanged on Windows as well as in binary DXF.
+    DwgDxfOutputTransaction output(fileName, std::ios::binary);
     if (!output.open()) {
         m_writeError = true;
         error = DRW::BAD_OPEN;

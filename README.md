@@ -1,4 +1,16 @@
-# LibreCAD [![Build Status](https://travis-ci.org/LibreCAD/LibreCAD.svg?branch=master)](https://travis-ci.org/LibreCAD/LibreCAD) 
+# 灵创 CAD 工具箱 · LingChuang CAD Toolbox
+
+基于 LibreCAD 的二维 CAD 工具箱，面向 Windows 用户。内置 LibreCAD 和 libdxfrw，用于打开和编辑 DWG、DXF 图纸。
+
+- 中文工作台支持图层查看、文字查找、并排看图和常用编辑。
+- 测量选区的线弧长度和填充面积，按图层统计并导出 CSV。
+- 支持图纸另存、打印预览，以及 PDF、PNG 等导出。
+
+0.1.0 预览版 r5 在 Windows 11 ARM64 虚拟机中运行 x64 程序完成验收。用真实 DWG 验证了打开、测量、编辑、另存 DXF 并重新打开，以及 PDF、PNG 导出。复杂 DWG 回存与三维格式尚未完成验收。
+
+[Windows 源码构建说明](docs/lingchuang-windows.md) · [开源许可](LICENSE) · [上游 LibreCAD](https://github.com/LibreCAD/LibreCAD)
+
+## 上游 LibreCAD
 
 [→ **Download** ←](https://github.com/LibreCAD/LibreCAD/wiki/Download)
 

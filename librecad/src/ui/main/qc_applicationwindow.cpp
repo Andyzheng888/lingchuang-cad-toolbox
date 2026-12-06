@@ -1,3 +1,4 @@
+// Modified by the LingChuang CAD Toolbox project on 2026-12-06.
 /****************************************************************************
 **
 ** This file is part of the LibreCAD project, a 2D CAD program
@@ -114,7 +115,7 @@
 #include "twostackedlabels.h"
 
 #ifndef QC_APP_ICON
-# define QC_APP_ICON ":/images/librecad.png"
+# define QC_APP_ICON ":/images/lingchuang-application.png"
 #endif
 #ifndef QC_ABOUT_ICON
 # define QC_ABOUT_ICON ":/images/intro_librecad.png"
@@ -963,8 +964,12 @@ bool QC_ApplicationWindow::doSave(QC_MDIWindow* w, const bool forceSaveAs) {
             startAutoSaveTimer(autoBackup);
         }
         else {
-            msg = tr("Cannot save the file ") + w->getFileName() + tr(" , please check the filename and permissions.");
+            msg = QStringLiteral("保存未成功，当前修改仍保留在图纸中。可检查目标路径，或按命令记录提示另存为其他格式。");
             showStatusMessage(msg, 2000);
+            if (forceSaveAs) {
+                QMessageBox::warning(this, QStringLiteral("另存失败"), msg);
+                return false;
+            }
             return doSave(w, true);
         }
     }

@@ -1,3 +1,4 @@
+// Modified by the LingChuang CAD Toolbox project on 2026-12-06.
 /******************************************************************************
 **
 ** This file was created for the LibreCAD project, a 2D CAD program.
@@ -225,7 +226,7 @@ static void touchGraphic(RS_Graphic* graphic, const PdfPrintParams& params){
     }
 
     if (params.pageSize != RS_Vector(0.0, 0.0)) {
-        ps->setPaperSize(params.pageSize);
+        ps->setPaperSize(RS_Units::convert(params.pageSize, RS2::Millimeter, graphic->getUnit()));
     }
 
     if (params.fitToPage) {
@@ -245,8 +246,8 @@ static void setupPrinterAndPaper(const RS_Graphic* graphic, QPrinter& printer,
 
     RS_Vector paperSize = ps->getPaperSize();
     QMarginsF paperMargins{ps->getMarginLeftMm(),
-                           ps->getMarginRightMm(),
                            ps->getMarginTopMm(),
+                           ps->getMarginRightMm(),
                            ps->getMarginBottomMm()};
 
     // PDF before the page: a system printer refuses a page size it does not have

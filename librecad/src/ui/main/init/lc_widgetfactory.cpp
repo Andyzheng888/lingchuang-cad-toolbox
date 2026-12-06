@@ -1,3 +1,4 @@
+// Modified by the LingChuang CAD Toolbox project on 2026-12-06.
 /* ********************************************************************************
  * This file is part of the LibreCAD project, a 2D CAD program
  *
@@ -376,8 +377,8 @@ void LC_WidgetFactory::createRightSidebar(QG_ActionHandler* actionHandler){
     m_appWin->tabifyDockWidget(dock_block, dock_pen_wiz);
     m_appWin->tabifyDockWidget(dock_pen_wiz, dock_pen_palette);
     m_appWin->tabifyDockWidget(dock_pen_palette, dock_layer_tree);
-    m_appWin->tabifyDockWidget(dock_layer_tree, dock_layer);
-    m_appWin->tabifyDockWidget(dock_layer, dock_quick_info);
+    m_appWin->addDockWidget(Qt::LeftDockWidgetArea, dock_layer);
+    m_appWin->tabifyDockWidget(dock_layer_tree, dock_quick_info);
     m_appWin->tabifyDockWidget(dock_quick_info, dock_property_sheet);
     m_appWin->tabifyDockWidget(dock_property_sheet, dock_ucss);
     m_appWin->tabifyDockWidget(dock_ucss, dock_views);

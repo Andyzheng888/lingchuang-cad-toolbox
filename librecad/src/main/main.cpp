@@ -1,3 +1,4 @@
+// Modified by the LingChuang CAD Toolbox project on 2026-12-06.
 /****************************************************************************
 **
 ** This file is part of the LibreCAD project, a 2D CAD program
@@ -34,8 +35,11 @@
 #include <ctime>
 #include <cstdlib>
 #include <cstring>
+#include <vector>
 
 #include <QApplication>
+#include <QIcon>
+#include <QRegularExpression>
 #include <QByteArray>
 #include <QDebug>
 #include <QDir>
@@ -61,7 +65,6 @@
 
 #include "lc_iconcolorsoptions.h"
 #include "qc_applicationwindow.h"
-#include "qg_dlginitial.h"
 #include "rs_debug.h"
 #include "rs_fontlist.h"
 #include "rs_patternlist.h"
@@ -74,6 +77,7 @@
 #endif
 #include <io.h>
 #include <windows.h>
+#include <shellapi.h>
 #endif
 
 // default version: if not supplied by during building
@@ -152,24 +156,6 @@ bool printsHelpText(int argc, char** argv) {
     return false;
 }
 #endif
-}
-
-void showFirstLoadSetupDialog(const bool firstLoad) {
-    LC_GROUP_GUARD("Defaults");
-    {
-        // show initial config dialog:
-        if (firstLoad){
-            RS_DEBUG->print("main: show initial config dialog..");
-            QG_DlgInitial di(nullptr);
-            const QPixmap pxm(":/images/intro_librecad.png");
-            di.setPixmap(pxm);
-            if (di.exec() != 0) {
-                QString unit = LC_GET_STR("Unit", "Invalid"); // fixme - sand - what for? review
-                unit = LC_GET_STR("Unit", "None");
-            }
-            RS_DEBUG->print("main: show initial config dialog: OK");
-        }
-    }
 }
 
 int showHelpMessage() {
@@ -331,7 +317,7 @@ bool setupDebugLevel(const char level) {
  // fixme - sand - refactor and split to several specialized functions
 #ifndef BUILD_TESTS
 
-int main(int argc, char** argv) {
+static int runCad(int argc, char** argv) {
 
 #ifdef QUICK_TEST
 
@@ -416,27 +402,11 @@ int main(int argc, char** argv) {
     const auto versionStr = XSTR(LC_VERSION);
 
     LC_Application app(argc, argv);
-    QCoreApplication::setOrganizationName("LibreCAD");
-    // Application name is "LibreCAD-<schemaMajor>" so each major release
-    // line gets its own QSettings backing store. RS_Settings::init() picks
-    // up the prior-major store on first launch and copies it in.
-    QCoreApplication::setApplicationName(
-        QStringLiteral("LibreCAD-%1").arg(RS_Settings::LC_SETTINGS_SCHEMA_MAJOR));
+    QCoreApplication::setOrganizationName(QStringLiteral("LingChuang"));
+    QCoreApplication::setApplicationName(QStringLiteral("LingChuangCAD"));
+    QGuiApplication::setApplicationDisplayName(QStringLiteral("灵创 CAD 工具箱"));
     QCoreApplication::setApplicationVersion(versionStr);
-
-
-
-    // fixme - sand - or just altenative simpler scheme mya be used...
-    /*
-
-    QCoreApplication::setApplicationVersion(versionStr);
-    QString version(versionStr);
-    if (version.contains("alpha") || version.contains("beta")) {
-         QCoreApplication::setApplicationName("LibreCAD_DEV");
-    }
-    else {
-      QCoreApplication::setApplicationName("LibreCAD");
-    }*/
+    app.setWindowIcon(QIcon(QStringLiteral(":/images/lingchuang-application.png")));
 
     // fixme - sand - NEED TO CHECK WHERE lc_svgicons.so is located under linux and mac!!! That's tested for Windows
     const auto appDir = app.applicationDirPath();
@@ -504,10 +474,14 @@ int main(int argc, char** argv) {
         }
     }
     initSystem(argv, app);
-    showFirstLoadSetupDialog(first_load);
+    if (first_load) {
+        LC_SET_ONE("Appearance", "Language", QStringLiteral("zh_cn"));
+        LC_SET_ONE("Colors", "background", QStringLiteral("#0d1b2b"));
+        LC_SET_ONE("Colors", "select", QStringLiteral("#42d6ee"));
+    }
 
     std::unique_ptr<QSplashScreen> splash;
-    const bool show_splash = LC_GET_ONE_BOOL("Startup","ShowSplash", true);
+    const bool show_splash = LC_GET_ONE_BOOL("Startup","ShowSplash", false);
 
     if (show_splash){
         splash = std::make_unique<QSplashScreen>();
@@ -530,11 +504,11 @@ int main(int argc, char** argv) {
     app.installEventFilter(&appWin);
 #endif
     RS_DEBUG->print("main: setting caption");
-    QString mainWinTitle = applicationName;
+    QString mainWinTitle = QGuiApplication::applicationDisplayName();
 
-    const bool showVersionInTitle = LC_GET_ONE_BOOL("Startup","ShowVersionInTitle", true);
+    const bool showVersionInTitle = LC_GET_ONE_BOOL("Startup","ShowVersionInTitle", false);
     if (showVersionInTitle) {
-        mainWinTitle = applicationName + " [" + versionStr + "]";
+        mainWinTitle += QStringLiteral(" [%1]").arg(QString::fromLatin1(versionStr));
     }
 
     appWin.setWindowTitle(mainWinTitle);
@@ -601,7 +575,7 @@ int main(int argc, char** argv) {
     LC_GROUP("Startup");
     {
         // fixme - sand - files - add support of command line flag to suppress version check (may be useful for automation)!
-        const bool checkForNewVersion = LC_GET_BOOL("CheckForNewVersions", true);
+        const bool checkForNewVersion = LC_GET_BOOL("CheckForNewVersions", false);
         if (checkForNewVersion) {
             appWin.checkForNewVersion();
         }
@@ -696,3 +670,33 @@ QPixmap getSplashImage(const std::unique_ptr<QSplashScreen>& splash, const QStri
         return pixmapSplash;
     }
 }
+
+#ifdef LINGCHUANG_MINGW_ENTRYPOINT
+// Do not depend on the Qt kit's private CRT startup variables. Preserve the
+// wide Windows command line for file associations and paths containing Chinese.
+int WINAPI WinMain(HINSTANCE, HINSTANCE, LPSTR, int) {
+    int argc = 0;
+    wchar_t** wide = CommandLineToArgvW(GetCommandLineW(), &argc);
+    if (!wide) {
+        return EXIT_FAILURE;
+    }
+    std::vector<QByteArray> storage;
+    storage.reserve(argc);
+    for (int i = 0; i < argc; ++i) {
+        storage.push_back(QString::fromWCharArray(wide[i]).toUtf8());
+    }
+    LocalFree(wide);
+
+    std::vector<char*> argv;
+    argv.reserve(storage.size() + 1);
+    for (auto& arg : storage) {
+        argv.push_back(arg.data());
+    }
+    argv.push_back(nullptr);
+    return runCad(argc, argv.data());
+}
+#else
+int main(int argc, char** argv) {
+    return runCad(argc, argv);
+}
+#endif

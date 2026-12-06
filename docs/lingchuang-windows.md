@@ -1,0 +1,37 @@
+# Windows 源码构建
+
+灵创 CAD 工具箱基于 LibreCAD 提交 `71fcaa977816ace3f566aa2371c323042c02bbae`。上游版权声明和组件许可保留在源码、`LICENSE` 及 `licenses/`。 [上游基线](https://github.com/LibreCAD/LibreCAD/commit/71fcaa977816ace3f566aa2371c323042c02bbae)
+
+## 构建和运行
+
+准备 Windows x64 的 MinGW-w64、同一运行库体系下的 Qt 6.8 系列、Qt Linguist Tools、Boost 头文件、CMake 3.28 或更新版本，以及 Ninja。使用 MSYS2 时，可在 UCRT64 环境中安装对应的 MinGW-w64 UCRT64 软件包。
+
+```bash
+git clone https://github.com/Andyzheng888/lingchuang-cad-toolbox.git
+cd lingchuang-cad-toolbox
+cmake -S . -B build -G Ninja -DCMAKE_BUILD_TYPE=Release -DBUILD_TESTS=OFF -DCMAKE_PREFIX_PATH="$MSYSTEM_PREFIX"
+cmake --build build
+cmake --install build --prefix stage
+./stage/bin/librecad.exe
+```
+
+`MSYSTEM_PREFIX` 是 MSYS2 UCRT64 的安装前缀。使用其他 Qt SDK 时，将其替换为对应 Qt 安装前缀，并在命令环境中选用与该 SDK 兼容的编译器。构建目录应保持独立，切换编译器或运行库体系时请使用新的构建目录。
+
+## 便携包
+
+`scripts/package-lingchuang-windows.py` 以 CMake 安装目录为输入，收集 Qt 插件和 DLL，并检查应用、Qt、编译器运行库的 CRT 是否兼容。脚本需要 Python 3.11 或更新版本、编译应用所用的 MinGW-w64 编译器，以及能读取 Windows x64 PE 文件的 `objdump`。Qt 工具包目录应包含 `bin/` 与 `plugins/`。如果发行版把 Qt 插件放在 `share/qt6/plugins/`，可将该目录内容复制到打包工作目录的 `plugins/`，将与其匹配的 DLL 放在该目录的 `bin/`。
+
+```bash
+python scripts/package-lingchuang-windows.py \
+  --stage stage --qt-kit "$QT_KIT" \
+  --compiler g++ --objdump objdump \
+  --output dist/lingchuang-cad-toolbox-win-x64
+```
+
+先创建 `dist/`，然后将 `QT_KIT` 指向准备好的 Qt 打包目录。脚本生成 ZIP 和 SHA-256 校验文件。解压完整 ZIP 后运行 `LingChuangCAD.exe`。
+
+## 预览版 r5
+
+2026-12-06 的修改包括中文工作台、应用和托盘资源、文字查找、选区测量与 CSV、并排看图、PDF 页面尺寸修正，以及 Windows UTF-8 路径和 DXF 头字段写入修复。Windows DXF 写入时保留固定换行字节，保证 `$HANDSEED` 回填到正确位置。
+
+验收使用 Windows 11 ARM64 虚拟机的 x64 兼容能力，从最终 ZIP 解压打开真实 DWG，测量 72 个图元并导出 CSV，新增直线后另存并在新进程重开 DXF。另核对了 A4 PDF、1200 × 800 PNG 和原 DWG 的哈希值。验收结果适用于这批样本与测试环境。

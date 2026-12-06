@@ -1,3 +1,4 @@
+# Modified by the LingChuang CAD Toolbox project on 2026-12-06.
 cmake_minimum_required (VERSION 3.28)
 project (LibreCAD VERSION 2.2.2)
 
@@ -49,6 +50,7 @@ if (NO_TIMESTAMP)
 endif ()
 
 if (MSVC)
+    add_compile_options(/utf-8)
     #    add_compile_options(/bigobj)
     #    add_compile_options(/Zi /MT /EHsc /Oy- /Ob0)
     #    add_compile_options(/Zi)
@@ -2014,6 +2016,7 @@ set (SHARED_SOURCES
      librecad/src/ui/main/fontviewer/lc_fontfileviewer.h
      librecad/src/ui/main/init/lc_actionfactory.cpp
      librecad/src/ui/main/init/lc_actionfactory.h
+     librecad/src/ui/main/init/lc_lingchuangworkbench.cpp
      librecad/src/ui/main/init/lc_applicationwindowinitializer.cpp
      librecad/src/ui/main/init/lc_applicationwindowinitializer.h
      librecad/src/ui/main/init/lc_menufactory.cpp
@@ -2420,10 +2423,21 @@ endif()
 # attach to the console they are started from. LIBRECAD_WINDOWS_CONSOLE=ON keeps
 # the console window, which shows the debug output.
 if(WIN32)
+    enable_language(RC)
+    configure_file(librecad/res/lingchuang/application.rc.in lingchuang.rc @ONLY)
+    target_sources(librecad PRIVATE "${CMAKE_CURRENT_BINARY_DIR}/lingchuang.rc")
+    if(MSVC)
+        target_link_options(librecad PRIVATE /MANIFEST:NO)
+    endif()
     option(LIBRECAD_WINDOWS_CONSOLE "Build the Windows program with a console window for debug output" OFF)
     if(NOT LIBRECAD_WINDOWS_CONSOLE)
         set_target_properties(librecad PROPERTIES WIN32_EXECUTABLE ON)
+        if(MINGW)
+            set_property(TARGET librecad PROPERTY qt_no_entrypoint TRUE)
+            target_compile_definitions(librecad PRIVATE LINGCHUANG_MINGW_ENTRYPOINT)
+        endif()
     endif()
+    target_link_libraries(librecad_lib PRIVATE dbghelp)
 endif()
 
 target_include_directories (librecad PRIVATE

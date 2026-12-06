@@ -1,3 +1,4 @@
+// Modified by the LingChuang CAD Toolbox project on 2026-12-06.
 
 
 /*
@@ -456,8 +457,7 @@ void LC_MDIApplicationWindow::doForEachWindow(const std::function<void(QC_MDIWin
 }
 void LC_MDIApplicationWindow::setupCADAreaTabbar() {
     m_mdiAreaCAD->setViewMode(QMdiArea::TabbedView);
-    const QList<QTabBar *> tabBarList = m_mdiAreaCAD->findChildren<QTabBar *>();
-    QTabBar *tabBar = tabBarList.at(0);
+    QTabBar *tabBar = m_mdiAreaCAD->findChild<QTabBar *>();
     if (tabBar != nullptr) {
         tabBar->setExpanding(false);
         connect(tabBar, &QTabBar::currentChanged, this, &LC_MDIApplicationWindow::onCADTabBarIndexChanged);

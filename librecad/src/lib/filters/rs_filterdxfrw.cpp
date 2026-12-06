@@ -1,3 +1,4 @@
+// Modified by the LingChuang CAD Toolbox project on 2026-12-06.
 /****************************************************************************
 **
 ** This file is part of the LibreCAD project, a 2D CAD program
@@ -11793,6 +11794,8 @@ bool RS_FilterDXFRW::fileExport(RS_Graphic &g, const QString &file,
       return false;
     }
     if (!prepareDwgDataStorageReplayPlan(dwgVer)) {
+      RS_DIALOGFACTORY->commandMessage(QStringLiteral(
+          "DWG 保存已停止：当前版本无法可靠保留这张图纸的专有数据。可另存 DXF 副本并复核图元。"));
       RS_DEBUG->print(RS_Debug::D_WARNING,
                       "RS_FilterDXFRW: invalid DWG DataStorage replay plan");
       return false;
