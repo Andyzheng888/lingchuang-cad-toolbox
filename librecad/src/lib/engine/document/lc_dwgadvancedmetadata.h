@@ -3432,6 +3432,7 @@ public:
     m_sourceDwgVersion = DRW::UNKNOWNV;
     m_rawObjects.clear();
     m_dwgFramePublications.clear();
+    m_firstDwgFramePublicationIndex.clear();
     m_dwgDictionaryMemberships.clear();
     m_dwgGroupMemberships.clear();
     m_dwgSortEntsMemberships.clear();
@@ -3588,19 +3589,22 @@ public:
   }
 
   void addDwgFramePublication(const DRW_DwgFramePublication &publication) {
-    const auto existing = std::find_if(
-        m_dwgFramePublications.begin(), m_dwgFramePublications.end(),
-        [&publication](const DRW_DwgFramePublication &candidate) {
-          return candidate.m_handle == publication.m_handle;
-        });
-    if (existing == m_dwgFramePublications.end()) {
-      m_dwgFramePublications.push_back(publication);
+    const auto [first, inserted] = m_firstDwgFramePublicationIndex.try_emplace(
+        publication.m_handle, m_dwgFramePublications.size());
+    if (inserted) {
+      try {
+        m_dwgFramePublications.push_back(publication);
+      } catch (...) {
+        m_firstDwgFramePublicationIndex.erase(first);
+        throw;
+      }
       return;
     }
-    if (sameDwgFrameIdentity(*existing, publication) &&
-        canMergeDwgFrameCarriers(existing->m_carrier, publication.m_carrier)) {
-      existing->m_carrier =
-          mergedDwgFrameCarrier(existing->m_carrier, publication.m_carrier);
+    auto &existing = m_dwgFramePublications[first->second];
+    if (sameDwgFrameIdentity(existing, publication) &&
+        canMergeDwgFrameCarriers(existing.m_carrier, publication.m_carrier)) {
+      existing.m_carrier =
+          mergedDwgFrameCarrier(existing.m_carrier, publication.m_carrier);
       return;
     }
     m_dwgFramePublicationCoverageComplete = false;
@@ -6283,11 +6287,8 @@ public:
         m_dwgBlockReachabilities, m_dwgFramePublicationConflicts);
   }
   bool hasDwgFramePublicationForHandle(std::uint32_t handle) const {
-    return std::any_of(m_dwgFramePublications.cbegin(),
-                       m_dwgFramePublications.cend(),
-                       [handle](const DRW_DwgFramePublication &publication) {
-                         return publication.m_handle == handle;
-                       });
+    return m_firstDwgFramePublicationIndex.find(handle) !=
+           m_firstDwgFramePublicationIndex.end();
   }
   //! Strict receipt proof: every non-null member must have a source FIELD
   //! frame, exactly as read.
@@ -13319,6 +13320,7 @@ private:
   DRW::Version m_sourceDwgVersion = DRW::UNKNOWNV;
   std::vector<RawObjectRecord> m_rawObjects;
   std::vector<DRW_DwgFramePublication> m_dwgFramePublications;
+  std::map<std::uint32_t, std::size_t> m_firstDwgFramePublicationIndex;
   std::vector<DRW_DwgDictionaryMembership> m_dwgDictionaryMemberships;
   std::vector<DRW_DwgDictionaryWithDefaultMembership>
       m_dwgDictionaryWithDefaultMemberships;

@@ -26,6 +26,7 @@
 **
 **********************************************************************/
 
+#include "drw_loadprogress.h"
 #include <algorithm>
 #include <array>
 #include <cctype>
@@ -4224,7 +4225,7 @@ void updateImportedInserts(RS_Graphic &graphic) {
   std::set<RS_Block *> resolvedBlocks;
   std::set<RS_Block *> resolvingBlocks;
   const auto updateBlockInserts = [&](auto &&self, RS_Block *block) -> void {
-    if (block == nullptr || resolvedBlocks.find(block) != resolvedBlocks.end())
+    if (DRW_LoadProgress::cancelled() || block == nullptr || resolvedBlocks.find(block) != resolvedBlocks.end())
       return;
     if (!resolvingBlocks.insert(block).second)
       return; // RS_Insert::update() will reject the reference cycle.
@@ -4325,6 +4326,8 @@ bool RS_FilterDXFRW::fileImport(RS_Graphic &g, const QString &file,
       dwgr.setDebug(DRW::DebugLevel::Debug);
     const auto dwgReadStart = std::chrono::steady_clock::now();
     bool success = dwgr.read(this, true);
+    if (DRW_LoadProgress::cancelled()) return false;
+    DRW_LoadProgress::setPhase(DRW_LoadProgress::Phase::Expanding);
     if (std::getenv("LC_IMPORT_BENCH") != nullptr) {
       const auto dwgReadMs =
           std::chrono::duration_cast<std::chrono::milliseconds>(
@@ -4515,6 +4518,7 @@ bool RS_FilterDXFRW::fileImport(RS_Graphic &g, const QString &file,
   RS_DEBUG->print("RS_FilterDXFRW::fileImport: updating inserts");
   const auto updateInsertsStart = std::chrono::steady_clock::now();
   updateImportedInserts(*m_graphic);
+  if (DRW_LoadProgress::cancelled()) return false;
   if (std::getenv("LC_IMPORT_BENCH") != nullptr) {
     const auto updateInsertsMs =
         std::chrono::duration_cast<std::chrono::milliseconds>(

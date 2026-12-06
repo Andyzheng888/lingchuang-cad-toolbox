@@ -20,6 +20,7 @@
  Foundation, Inc., 51 Franklin Street, Fifth Floor, Boston, MA  02110-1301, USA.
  ******************************************************************************/
 #include "lc_widgetviewportrenderer.h"
+#include <QScopedValueRollback>
 
 #include "lc_graphicviewport.h"
 #include "rs_document.h"
@@ -79,6 +80,15 @@ void LC_WidgetViewPortRenderer::loadSettings() {
         m_render_circlesSameAsArcs = LC_GET_BOOL("CircleRenderAsArcs", false);
     } // Render group
     LC_GROUP_END();
+}
+
+// Build the normal viewport-sized pixmap layers without opening a widget
+// painter outside paintEvent. The next paint only composites those layers.
+void LC_WidgetViewPortRenderer::prepareFrame() {
+    QPixmap sink(1, 1);
+    sink.setDevicePixelRatio(m_paintDevice->devicePixelRatioF());
+    QScopedValueRollback<QPaintDevice*> device(m_paintDevice, &sink);
+    render();
 }
 
 void LC_WidgetViewPortRenderer::doRender() {

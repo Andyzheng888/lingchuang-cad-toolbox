@@ -29,7 +29,7 @@
 
 #include <QString>
 #include <iostream>
-#include <map>
+#include <QMap>
 #include <utility>
 
 #include <QPolygon>
@@ -59,7 +59,7 @@
 struct RS_Entity::Impl {
     //! pen (attributes) for this entity
     RS_Pen pen;
-    std::map<QString, QString> varList;
+    QMap<QString, QString> varList;
     /// Raw XDATA / EED from libdxfrw, preserved verbatim across an
     /// import → save cycle. Each shared_ptr<DRW_Variant> is a single
     /// group-code/value pair (see DRW_Entity::extData for the exact
@@ -1037,8 +1037,7 @@ void RS_Entity::stretch(const RS_Vector& firstCorner, const RS_Vector& secondCor
  * @return User defined variable connected to this entity or nullptr if not found.
  */
 QString RS_Entity::getUserDefVar(const QString& key) const {
-    const auto it = m_pImpl->varList.find(key);
-    return (it == m_pImpl->varList.end()) ? QString{} : it->second;
+    return m_pImpl->varList.value(key);
 }
 
 /*
@@ -1055,14 +1054,14 @@ RS_Vector RS_Entity::getNearestOrthTan(const RS_Vector& /*coord*/, const RS_Line
  * Add a user defined variable to this entity.
  */
 void RS_Entity::setUserDefVar(QString key, QString val) const {
-    m_pImpl->varList.emplace(key, val);
+    if (!m_pImpl->varList.contains(key)) m_pImpl->varList.insert(key, val);
 }
 
 /**
  * Deletes the given user defined variable.
  */
 void RS_Entity::delUserDefVar(const QString& key) const {
-    m_pImpl->varList.erase(key);
+    m_pImpl->varList.remove(key);
 }
 
 /**
@@ -1070,8 +1069,8 @@ void RS_Entity::delUserDefVar(const QString& key) const {
  */
 std::vector<QString> RS_Entity::getAllKeys() const {
     std::vector<QString> ret;
-    for (const auto& [key, val] : m_pImpl->varList) {
-        ret.push_back(key);
+    for (auto it = m_pImpl->varList.keyBegin(); it != m_pImpl->varList.keyEnd(); ++it) {
+        ret.push_back(*it);
     }
     return ret;
 }
@@ -1250,8 +1249,8 @@ std::ostream& operator <<(std::ostream& os, RS_Entity& e) {
     os << e.m_pImpl->pen << "\n";
 
     os << "variable list:\n";
-    for (const auto& [fst, snd] : e.m_pImpl->varList) {
-        os << fst.toLatin1().data() << ": " << snd.toLatin1().data() << ", ";
+    for (auto it = e.m_pImpl->varList.cbegin(); it != e.m_pImpl->varList.cend(); ++it) {
+        os << it.key().toLatin1().data() << ": " << it.value().toLatin1().data() << ", ";
     }
 
     // There should be a better way then this...

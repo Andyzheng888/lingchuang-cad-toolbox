@@ -29,6 +29,7 @@
 #include <QString>
 #include <map>
 #include <memory>
+#include <set>
 
 class RS_Pattern;
 
@@ -90,6 +91,7 @@ public:
 private:
     //! patterns in the graphic
     PTN_MAP m_patterns;
+    std::set<QString> m_missingPatterns;
 };
 
 #endif

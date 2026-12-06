@@ -29,6 +29,11 @@
 **********************************************************************/
 
 #include "qc_applicationwindow.h"
+#include "drw_loadprogress.h"
+#include <QElapsedTimer>
+#include <QLabel>
+#include <QProgressBar>
+#include <QDialog>
 #include "rs_system.h"
 
 #include <QCloseEvent>
@@ -56,6 +61,7 @@
 #include <QWindow>
 
 #include <algorithm>
+#include <iostream>
 
 #include "lc_iconcolorsoptions.h"
 
@@ -1125,6 +1131,7 @@ LC_ActionContext* QC_ApplicationWindow::getActionContext() const {
  * Close Event. Called when the user tries to close the app.
  */
 void QC_ApplicationWindow::closeEvent(QCloseEvent* ce) {
+    if (DRW_LoadProgress::active()) { ce->ignore(); return; }
     tryCloseAllBeforeExist() ? ce->accept() : ce->ignore();
 }
 
@@ -1772,8 +1779,68 @@ int QC_ApplicationWindow::maybeSurfaceBlocksDock(RS_Graphic *graphic) {
   return hits;
 }
 
+namespace {
+class DrawingLoadDialog final : public QDialog, public DRW_LoadProgress {
+public:
+    DrawingLoadDialog(QWidget* parent, const QString& filename) : QDialog(parent) {
+        setWindowTitle(tr("打开 DWG"));
+        setWindowModality(Qt::ApplicationModal);
+        setMinimumWidth(340);
+        auto* layout = new QVBoxLayout(this);
+        auto* name = new QLabel(filename, this);
+        name->setTextFormat(Qt::PlainText);
+        layout->addWidget(name);
+        status = new QLabel(this);
+        layout->addWidget(status);
+        auto* bar = new QProgressBar(this);
+        bar->setRange(0, 0);
+        layout->addWidget(bar);
+        cancel = new QPushButton(tr("取消打开"), this);
+        layout->addWidget(cancel, 0, Qt::AlignRight);
+        connect(cancel, &QPushButton::clicked, this, &DrawingLoadDialog::reject);
+        elapsed.start();
+    }
+
+    void commit() { cancel->setEnabled(false); }
+
+    void reject() override {
+        if (!cancel->isEnabled()) return;
+        requestStop();
+        cancel->setEnabled(false);
+        status->setText(tr("正在取消打开…"));
+    }
+
+protected:
+    void service(Phase phase) override {
+        if (elapsed.elapsed() < 450) return;
+        if (!cancelled()) {
+            const QString stage = phase == Phase::Reading ? tr("读取图纸对象") :
+                                  phase == Phase::Expanding ? tr("展开图块") :
+                                  phase == Phase::Rendering ? tr("绘制首屏") : tr("准备图纸视图");
+            status->setText(tr("%1 · 已用 %2 秒").arg(stage).arg(elapsed.elapsed() / 1000));
+        }
+        if (!isVisible()) show();
+        QApplication::processEvents(QEventLoop::AllEvents, 6);
+    }
+
+private:
+    QElapsedTimer elapsed;
+    QLabel* status;
+    QPushButton* cancel;
+};
+}
+
 void QC_ApplicationWindow::openFile(const QString& fileName, const RS2::FormatType type,
                                   const RS2::DxfTextEncoding encoding) {
+    // System file-open requests can arrive while a modal import is pumping events.
+    if (DRW_LoadProgress::active()) {
+        if (auto* busy = findChild<QDialog*>(QStringLiteral("dwgLoadDialog"), Qt::FindDirectChildrenOnly)) {
+            connect(busy, &QObject::destroyed, this, [this, fileName, type, encoding] {
+                QTimer::singleShot(0, this, [this, fileName, type, encoding] { openFile(fileName, type, encoding); });
+            });
+        }
+        return;
+    }
     const bool legacyUtf8 = encoding == RS2::DxfTextEncoding::LegacyLibreCadUtf8;
     if (legacyUtf8 && QFileInfo(fileName).suffix().compare(QLatin1String("dxf"), Qt::CaseInsensitive) != 0) {
         const QString message = tr("Legacy LibreCAD UTF-8 recovery opens DXF files only. "
@@ -1794,9 +1861,14 @@ void QC_ApplicationWindow::openFile(const QString& fileName, const RS2::FormatTy
         showStatusMessage(message, 2000);
     }
 
-    // Create new document window:
+    std::unique_ptr<DrawingLoadDialog> progress;
+    if (QFileInfo(fileName).suffix().compare(QStringLiteral("dwg"), Qt::CaseInsensitive) == 0) {
+        progress = std::make_unique<DrawingLoadDialog>(this, QFileInfo(fileName).fileName());
+        progress->setObjectName(QStringLiteral("dwgLoadDialog"));
+    }
     const auto w = createNewDrawingWindow(nullptr, fileName);
-    qApp->processEvents(QEventLoop::AllEvents, 1000);
+    if (progress) w->getGraphicView()->setUpdatesEnabled(false);
+    else qApp->processEvents(QEventLoop::AllEvents, 1000);
 
     // open the file in the new view:
     bool success = false;
@@ -1808,15 +1880,23 @@ void QC_ApplicationWindow::openFile(const QString& fileName, const RS2::FormatTy
         m_commandWidget->appendHistory(msg);
         QMessageBox::information(this, QMessageBox::tr("Warning"), msg, QMessageBox::Ok);
     }
+    if (progress && DRW_LoadProgress::cancelled()) success = false;
     if (!success) {
         // error
         QApplication::restoreOverrideCursor();
 
         //file opening failed, clean up QC_MDIWindow and QMdiSubWindow
+        if (progress && DRW_LoadProgress::cancelled()) {
+            w->setSaveOnClosePolicy(QC_MDIWindow::SaveOnClosePolicy::DONT_SAVE);
+            if (std::getenv("LC_IMPORT_BENCH"))
+                std::cerr << "[import-bench] interactive_open_cancelled=1" << std::endl;
+        }
         slotFilePrintPreview(false);
         doClose(w); //force closing, without asking user for confirmation
         return;
     }
+
+    if (progress) progress->commit();
 
     // update recent files menu:
     m_recentFilesList->add(fileName);
@@ -1869,6 +1949,15 @@ void QC_ApplicationWindow::openFile(const QString& fileName, const RS2::FormatTy
       messageTimeout = 2000;
     }
     showStatusMessage(message, messageTimeout);
+    if (progress) {
+        DRW_LoadProgress::setPhase(DRW_LoadProgress::Phase::Rendering);
+        w->getGraphicView()->redraw(RS2::RedrawAll, true);
+        DRW_LoadProgress::setPhase(DRW_LoadProgress::Phase::Finishing);
+        w->getGraphicView()->setUpdatesEnabled(true);
+        w->getGraphicView()->repaint();
+        if (std::getenv("LC_IMPORT_BENCH"))
+            std::cerr << "[import-bench] interactive_view_ready=1" << std::endl;
+    }
 
     QApplication::restoreOverrideCursor();
 }
@@ -1949,6 +2038,7 @@ void QC_ApplicationWindow::slotFileSaveAll() {
  * Autosave.
  */
 void QC_ApplicationWindow::autoSaveCurrentDrawing() {
+    if (DRW_LoadProgress::active()) return;
     RS_DEBUG->print("QC_ApplicationWindow::autoSaveCurrentDrawing(): begin");
     if (!LC_GET_ONE_BOOL("Defaults", "AutoBackupDocument", true)) {
         RS_DEBUG->print("QC_ApplicationWindow::autoSaveCurrentDrawing(): AutoBackupDocument disabled");

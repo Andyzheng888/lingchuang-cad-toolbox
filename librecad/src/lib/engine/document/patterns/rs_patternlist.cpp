@@ -52,6 +52,7 @@ void RS_PatternList::init() {
     QStringList list = RS_SYSTEM->getPatternList();
 
     m_patterns.clear();
+    m_missingPatterns.clear();
 
     foreach(auto const&s, list)
     {
@@ -75,32 +76,25 @@ void RS_PatternList::init() {
 std::unique_ptr<RS_Pattern> RS_PatternList::requestPattern(const QString& name) {
     RS_DEBUG->print("RS_PatternList::requestPattern %s", name.toLatin1().data());
 
-    QString name2 = name.toLower();
+    const QString name2 = name.toLower();
     RS_DEBUG->print("Pattern: name2: %s", name2.toLatin1().data());
-    if (m_patterns.count(name2) == 0 || m_patterns.at(name2) == nullptr) {
-        auto p = std::make_unique<RS_Pattern>(name2);
-        if (p != nullptr) {
-            if (p->loadPattern()) {
-                m_patterns.emplace(name2, std::unique_ptr<RS_Pattern>{});
-                m_patterns[name2].swap(p);
-            }
-            else {
-                m_patterns.erase(name2);
-            }
-        }
-        else {
-            LC_ERR << "RS_PatternList::" << __func__ << "(): loading pattern failed: " << name2;
-            RS_DIALOGFACTORY->commandMessage(QObject::tr("Hatch:: loading pattern failed: %1").arg(name2));
+    if (m_missingPatterns.find(name2) != m_missingPatterns.end())
+        return {};
+
+    auto pattern = m_patterns.find(name2);
+    if (pattern == m_patterns.end() || !pattern->second) {
+        auto loaded = std::make_unique<RS_Pattern>(name2);
+        if (!loaded->loadPattern()) {
+            // Each missing name may occur throughout a drawing or in many
+            // instances of a block. Refresh the lookup when init() rescans
+            // the pattern paths.
+            m_patterns.erase(name2);
+            m_missingPatterns.insert(name2);
             return {};
         }
+        pattern = m_patterns.insert_or_assign(name2, std::move(loaded)).first;
     }
-
-    if (m_patterns.count(name2) == 1) {
-        RS_DEBUG->print("name2: %s, size= %d", name2.toLatin1().data(), m_patterns[name2]->countDeep());
-        return std::unique_ptr<RS_Pattern>{static_cast<RS_Pattern*>(m_patterns[name2]->clone())};
-    }
-
-    return {};
+    return std::unique_ptr<RS_Pattern>{static_cast<RS_Pattern*>(pattern->second->clone())};
 }
 
 bool RS_PatternList::contains(const QString& name) const {

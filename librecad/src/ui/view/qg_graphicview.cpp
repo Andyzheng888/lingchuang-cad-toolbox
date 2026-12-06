@@ -25,6 +25,7 @@
 **********************************************************************/
 
 #include "qg_graphicview.h"
+#include "drw_loadprogress.h"
 
 #include <QGridLayout>
 #include <QMenu>
@@ -493,6 +494,10 @@ void QG_GraphicView::redraw(const RS2::RedrawMethod method, bool immediately) {
         emit drawingRedrawRequested();
     }
     getRenderer()->invalidate(method);
+    if (immediately && !updatesEnabled() && DRW_LoadProgress::preparingFrame()) {
+        getRenderer()->prepareFrame();
+        return;
+    }
     update(); // Paint when ready to paint
     if (immediately) {
         repaint();

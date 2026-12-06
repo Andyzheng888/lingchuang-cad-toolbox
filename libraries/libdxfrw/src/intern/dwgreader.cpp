@@ -11,6 +11,7 @@
 **  along with this program.  If not, see <http://www.gnu.org/licenses/>.    **
 ******************************************************************************/
 
+#include "drw_loadprogress.h"
 #include "dwgreader.h"
 #include "drw_dbg.h"
 #include "drw_reserve.h"
@@ -289,13 +290,18 @@ bool dwgReader::DwgBlockJournalOutput::replayEvent(
 }
 
 bool dwgReader::DwgBlockJournalOutput::reserve(std::size_t eventCount) {
-  if (eventCount >
-      static_cast<std::size_t>(dwgSafety::MaxBlockJournalEventCount) -
-          m_events.size()) {
+  const auto maxEvents =
+      static_cast<std::size_t>(dwgSafety::MaxBlockJournalEventCount);
+  if (eventCount > maxEvents - m_events.size()) {
     return false;
   }
+  const auto required = m_events.size() + eventCount;
+  if (required <= m_events.capacity())
+    return true;
   try {
-    m_events.reserve(m_events.size() + eventCount);
+    // Most admissions add one source. Amortize the work of moving its log.
+    const auto growth = std::min(maxEvents, 2u * m_events.capacity());
+    m_events.reserve(std::max(required, growth));
   } catch (...) {
     return false;
   }
@@ -358,9 +364,14 @@ bool dwgReader::DwgBlockScopeTransaction::reserveAdmissionImpl(
       !m_output.reserve(eventCount)) {
     return false;
   }
+  const auto required = m_leases.size() + sourceCount;
+  if (required <= m_leases.capacity())
+    return true;
   try {
-    m_leases.reserve(m_leases.size() + sourceCount);
-    m_leaseIndexes.reserve(m_leaseIndexes.size() + sourceCount);
+    const auto growth = std::min(maxSources, 2u * m_leases.capacity());
+    const auto capacity = std::max(required, growth);
+    m_leaseIndexes.reserve(capacity);
+    m_leases.reserve(capacity);
   } catch (...) {
     return false;
   }
@@ -8040,6 +8051,7 @@ bool dwgReader::readDwgBlocks(DRW_Interface &intfa, dwgBuffer *dbuf,
   }
 
   for (auto it = blockRecordmap.begin(); it != blockRecordmap.end(); ++it) {
+    if (!DRW_LoadProgress::checkpoint()) return false;
     DRW_Block_Record *bkr = it->second;
     if (invalidOwnershipRecords.find(bkr) != invalidOwnershipRecords.end())
       continue;
@@ -8781,6 +8793,7 @@ bool dwgReader::walkBlockRecordEntities(DRW_Block_Record *bkr, dwgBuffer *dbuf,
       std::uint32_t nextH = bkr->firstEH;
       std::unordered_set<std::uint32_t> visitedHandles;
       while (nextH != 0) {
+        if (!DRW_LoadProgress::checkpoint()) return false;
         if (!visitedHandles.insert(nextH).second) {
           // R13-R2000 stores ownership as a next_entity chain.  A
           // corrupt cycle must not hang the reader indefinitely.
@@ -8868,6 +8881,7 @@ bool dwgReader::walkBlockRecordEntities(DRW_Block_Record *bkr, dwgBuffer *dbuf,
       }
     } else { // 2004+
       for (auto it = bkr->entMap.begin(); it != bkr->entMap.end(); ++it) {
+        if (!DRW_LoadProgress::checkpoint()) return false;
         std::uint32_t nextH = *it;
         if (m_quarantinedEntityHandles.find(nextH) !=
             m_quarantinedEntityHandles.end())
@@ -9796,6 +9810,7 @@ bool dwgReader::readDwgEntities(DRW_Interface &intfa, dwgBuffer *dbuf,
     std::sort(sweepOrder.begin(), sweepOrder.end());
   }
   while (!ObjectMap.empty()) {
+    if (!DRW_LoadProgress::checkpoint()) return false;
     auto itB = ObjectMap.end();
     if (parentsFirst) {
       while (itB == ObjectMap.end() && sweepPos < sweepOrder.size())
@@ -11481,6 +11496,7 @@ bool dwgReader::readDwgObjects(DRW_Interface &intfa, dwgBuffer *dbuf,
   // record cannot corrupt the next. Mirrors readDwgEntities resilience.
   size_t failures = 0;
   while (!objObjectMap.empty()) {
+    if (!DRW_LoadProgress::checkpoint()) return false;
     auto itB = objObjectMap.begin();
     if (m_quarantinedEntityHandles.find(itB->first) !=
         m_quarantinedEntityHandles.end()) {

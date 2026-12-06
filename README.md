@@ -6,6 +6,8 @@
 - 测量选区的线弧长度和填充面积，按图层统计并导出 CSV。
 - 支持图纸另存、打印预览，以及 PDF、PNG 等导出。
 
+0.1.0 预览版 r7 增加 DWG 加载阶段提示和取消操作，改善复杂图块展开时的窗口响应。Windows 11 虚拟机已验证 50 万和 100 万条直线的 DWG。实际可打开的规模取决于图块、填充、可用内存和图纸结构。
+
 0.1.0 预览版 r5 在 Windows 11 ARM64 虚拟机中运行 x64 程序完成验收。用真实 DWG 验证了打开、测量、编辑、另存 DXF 并重新打开，以及 PDF、PNG 导出。复杂 DWG 回存与三维格式尚未完成验收。
 
 [Windows 源码构建说明](docs/lingchuang-windows.md) · [开源许可](LICENSE) · [上游 LibreCAD](https://github.com/LibreCAD/LibreCAD)

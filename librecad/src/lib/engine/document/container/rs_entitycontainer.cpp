@@ -25,6 +25,7 @@
 **
 **********************************************************************/
 
+#include "drw_loadprogress.h"
 #include "rs_entitycontainer.h"
 
 #include <algorithm>
@@ -568,6 +569,7 @@ void RS_EntityContainer::calculateBorders() {
 
     resetBorders();
     for (RS_Entity* e : *this) {
+        DRW_LoadProgress::checkpoint();
         if (e != nullptr && e->isVisible()) {
             e->calculateBorders();
             adjustBorders(e);
@@ -630,6 +632,7 @@ int RS_EntityContainer::updateDimensions(const bool autoText) {
     int updatedDimsCount = 0;
 
     for (RS_Entity* e : *this) {
+        DRW_LoadProgress::checkpoint();
         if (e == nullptr) {
             continue;
         }
@@ -696,6 +699,7 @@ void RS_EntityContainer::updateInserts() {
     RS_DEBUG->print("RS_EntityContainer::updateInserts() ID/type: %s", idTypeId.c_str());
 
     for (RS_Entity* e : std::as_const(*this)) {
+        if (!DRW_LoadProgress::checkpoint()) return;
         //// Only update our own inserts and not inserts of inserts
         if (e != nullptr) {
             if (e->getId() != 0 && e->rtti() == RS2::EntityInsert /*&& e->getParent()==this*/) {

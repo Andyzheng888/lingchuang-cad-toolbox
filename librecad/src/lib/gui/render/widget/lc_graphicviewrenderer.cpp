@@ -21,6 +21,7 @@
  ******************************************************************************/
 
 #include "lc_graphicviewrenderer.h"
+#include "drw_loadprogress.h"
 
 #include <QApplication>
 #include <QScreen>
@@ -112,6 +113,7 @@ void LC_GraphicViewRenderer::loadSettings() {
 }
 
 void LC_GraphicViewRenderer::renderEntity(RS_Painter* painter, RS_Entity* e) {
+    if (DRW_LoadProgress::preparingFrame()) DRW_LoadProgress::checkpoint();
     // check for selected entity drawing
     if (/*!e->isContainer() && */e->getFlag(RS2::FlagSelected) != painter->shouldDrawSelected()) {
         return;

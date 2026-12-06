@@ -26,6 +26,7 @@
 **
 **********************************************************************/
 
+#include "drw_loadprogress.h"
 #include <cstddef>
 #include <QApplication>
 #include <QFileInfo>
@@ -85,6 +86,7 @@ bool RS_FileIO::fileImport(RS_Graphic& graphic, const QString& file,
             // filter that reads several versions of a format narrows it down.
             graphic.setFormatType(t);
             const bool bImported{filter->fileImport(graphic, file, t)};
+            if (DRW_LoadProgress::cancelled()) return false;
             if (!bImported) {
                 if (errorCallback != nullptr) {
                     return errorCallback(!graphic.isEmpty(), filter->lastError());

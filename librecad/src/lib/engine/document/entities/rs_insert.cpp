@@ -24,7 +24,9 @@
 **
 **********************************************************************/
 
+#include "drw_loadprogress.h"
 #include "rs_insert.h"
+#include "rs_hatch.h"
 #include "lc_insert_transform.h"
 
 #include <algorithm>
@@ -175,7 +177,8 @@ bool isUniformScale(const LC_InsertTransformParts& parts) {
 }
 
 std::unique_ptr<RS_Entity> cloneForTransform(const RS_Entity& source,
-                                              const LC_InsertTransformParts& parts) {
+                                            const LC_InsertTransformParts& parts,
+                                            bool updateAfterPlacement) {
     switch (transformCapability(source)) {
     case InsertTransformCapability::CircleToEllipse:
         if (!isUniformScale(parts)) {
@@ -203,6 +206,8 @@ std::unique_ptr<RS_Entity> cloneForTransform(const RS_Entity& source,
     case InsertTransformCapability::Unsupported:
         return nullptr;
     case InsertTransformCapability::NativeOrthogonal:
+        if (updateAfterPlacement && source.rtti() == RS2::EntityHatch)
+            return static_cast<const RS_Hatch&>(source).cloneForPlacement();
         break;
     }
     return std::unique_ptr<RS_Entity>(source.clone());
@@ -238,12 +243,17 @@ void applyTransform(RS_Entity& entity, const LC_InsertTransform& transform,
     // scale() implementation updates directional state (arc sweeps, hatch
     // angles, text alignment, image frames, and similar metadata) for a
     // negative component scale.
-    entity.scale(lcInsertTransformOrigin(),
-                 RS_Vector(parts.scaleX, std::abs(parts.scaleY)));
+    const double scaleY = std::abs(parts.scaleY);
+    if (parts.scaleX != LC_InsertTransform::IdentityScale ||
+        scaleY != LC_InsertTransform::IdentityScale)
+        entity.scale(lcInsertTransformOrigin(), RS_Vector(parts.scaleX, scaleY));
     if (parts.reversesOrientation)
         entity.mirror(lcInsertTransformOrigin(), lcInsertTransformReflectionAxisPoint());
-    entity.rotate(lcInsertTransformOrigin(), parts.angle);
-    entity.move(RS_Vector(transform.tx, transform.ty));
+    if (parts.angle != LC_InsertTransform::Zero)
+        entity.rotate(lcInsertTransformOrigin(), parts.angle);
+    if (transform.tx != LC_InsertTransform::Zero ||
+        transform.ty != LC_InsertTransform::Zero)
+        entity.move(RS_Vector(transform.tx, transform.ty));
 }
 
 // update the entity pen according to the blockPen
@@ -424,7 +434,8 @@ void RS_Insert::update(const RS_InsertExpansionBudget& budget) {
                             lcInsertTransformDecompositionStatusName(decompositionStatus));
             return false;
         }
-        auto clone = cloneForTransform(source, parts);
+        const bool updateAfterPlacement = m_data.updateMode != RS2::PreviewUpdate;
+        auto clone = cloneForTransform(source, parts, updateAfterPlacement);
         if (clone)
             copyExpansionProperties(source, *clone);
         if (!clone) {
@@ -445,7 +456,7 @@ void RS_Insert::update(const RS_InsertExpansionBudget& budget) {
         clone->setParent(this);
         clone->setVisible(hasEffectiveInsertVisibility(source, inheritedVisibility));
         clone->setPen(updatePen(clone->getPen(false), blockPen));
-        if (m_data.updateMode != RS2::PreviewUpdate)
+        if (updateAfterPlacement)
             clone->update();
         // Set the flag after the update so regenerated children draw in the insert's pass (#3013).
         clone->setSelectionFlag(getFlag(RS2::FlagSelected));
@@ -487,6 +498,7 @@ void RS_Insert::update(const RS_InsertExpansionBudget& budget) {
     LC_HatchPieceBudget hatchPieces{budget.maxHatchPieces};
     LC_HatchDensity::ScopedSharedBudget hatchScope{hatchPieces};
     while (success && !work.empty()) {
+        DRW_LoadProgress::checkpoint();
         LC_InsertExpansionWork item = std::move(work.back());
         work.pop_back();
 

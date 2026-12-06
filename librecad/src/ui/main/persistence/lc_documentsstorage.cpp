@@ -20,6 +20,7 @@
  Foundation, Inc., 51 Franklin Street, Fifth Floor, Boston, MA  02110-1301, USA.
  ******************************************************************************/
 
+#include "drw_loadprogress.h"
 #include "lc_documentsstorage.h"
 
 #include <QApplication>
@@ -199,7 +200,7 @@ bool LC_DocumentsStorage::loadDocument(const RS_Document* document, const QStrin
     bool result = false;
     if (document != nullptr && !fileName.isEmpty()) {
         // cosmetics..
-        qApp->processEvents(QEventLoop::AllEvents, 1000);
+        if (!DRW_LoadProgress::active()) qApp->processEvents(QEventLoop::AllEvents, 1000);
         result = loadGraphic(document->getGraphic(), fileName, type, encoding);
     } else {
         //statusBar()->showMessage(tr("Opening aborted"), 2000);
@@ -249,7 +250,9 @@ bool LC_DocumentsStorage::loadGraphic(RS_Graphic* graphic, const QString &filena
     const bool ret = RS_FileIO::instance()->fileImport(*graphic, filename, type, nullptr, encoding);
 
     if (ret) {
+        DRW_LoadProgress::setPhase(DRW_LoadProgress::Phase::Finishing);
         graphic->onLoadingCompleted();
+        if (DRW_LoadProgress::cancelled()) return false;
         const QFileInfo finfo(filename);
         const auto autosaveFileName = createAutoSaveFileName(finfo);
         graphic->setAutosaveFileName(autosaveFileName);

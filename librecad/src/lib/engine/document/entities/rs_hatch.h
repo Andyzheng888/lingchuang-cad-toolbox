@@ -117,6 +117,8 @@ public:
     RS_Hatch(RS_EntityContainer* parent, const RS_HatchData& d);
 
     RS_Entity* clone() const override;
+    // For callers that transform the boundary and then call update().
+    std::unique_ptr<RS_Hatch> cloneForPlacement() const;
 
     /** @return RS2::EntityHatch */
     RS2::EntityType rtti() const override { return RS2::EntityHatch; }

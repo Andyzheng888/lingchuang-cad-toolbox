@@ -131,7 +131,17 @@ RS_Hatch::~RS_Hatch() = default;
 
 RS_Entity* RS_Hatch::clone() const {
     RS_DEBUG->print(RS_Debug::D_DEBUGGING, "RS_Hatch::clone()");
-    auto* cloneHatch = new RS_Hatch(*this);
+    auto cloneHatch = cloneForPlacement();
+    cloneHatch->m_awaitingPlacement = true;
+    cloneHatch->update();
+    cloneHatch->m_awaitingPlacement = false;
+
+    RS_DEBUG->print(RS_Debug::D_DEBUGGING, "RS_Hatch::clone(): OK");
+    return cloneHatch.release();
+}
+
+std::unique_ptr<RS_Hatch> RS_Hatch::cloneForPlacement() const {
+    auto cloneHatch = std::unique_ptr<RS_Hatch>(new RS_Hatch(*this));
 
     // Force re-optimization and update to deep-copy caches and subcontainers
     cloneHatch->m_needOptimization = true;
@@ -141,11 +151,7 @@ RS_Entity* RS_Hatch::clone() const {
     cloneHatch->m_secondMomentValid = false;
     cloneHatch->m_updated = false;
     cloneHatch->m_boundaryContainers.clear();  // Will be regenerated
-    cloneHatch->m_awaitingPlacement = true;
-    cloneHatch->update();
     cloneHatch->m_awaitingPlacement = false;
-
-    RS_DEBUG->print(RS_Debug::D_DEBUGGING, "RS_Hatch::clone(): OK");
     return cloneHatch;
 }
 
@@ -601,8 +607,7 @@ void RS_Hatch::updateSolidHatch([[maybe_unused]] RS_Layer* layer, [[maybe_unused
 void RS_Hatch::updatePatternHatch(RS_Layer* layer, const RS_Pen& pen) {
     RS_DEBUG->print(RS_Debug::D_DEBUGGING, "RS_Hatch::updatePatternHatch");
 
-    // An insert expansion updates its clones again once they are placed. Only
-    // that update generates lines, so each clone is trimmed and charged once.
+    // A preview clone must not consume the shared hatch generation budget.
     if (m_awaitingPlacement && LC_HatchDensity::sharedBudget() != nullptr) {
         return;
     }
@@ -634,13 +639,7 @@ void RS_Hatch::updatePatternHatch(RS_Layer* layer, const RS_Pen& pen) {
         return;
     }
 
-    // Clone to avoid modifying the shared pattern
-    pattern.reset(dynamic_cast<RS_Pattern*>(pattern->clone()));
-    if (!pattern) {
-        RS_DEBUG->print(RS_Debug::D_ERROR, "RS_Hatch::updatePatternHatch: Failed to clone pattern");
-        m_updateError = HATCH_PATTERN_NOT_FOUND;
-        return;
-    }
+    // requestPattern() already returns an owned copy.
     pattern->setOwner(true);
 
     // Capture the native (unscaled, unrotated) tile bbox before applying the
@@ -842,9 +841,9 @@ void RS_Hatch::activateContour(const bool visible) const {
         if (sub) {
             for (RS_Entity* entity : *sub) {
                 if (!entity->isDeleted() && !entity->getFlag(RS2::FlagTemp)) {
-                    RS_DEBUG->Log()
-                        << "RS_Hatch::activateContour: Setting visibility for entity "
-                        << entity->getId();
+                    RS_DEBUG->print(RS_Debug::D_DEBUGGING,
+                        "RS_Hatch::activateContour: Setting visibility for entity %llu",
+                        static_cast<unsigned long long>(entity->getId()));
                     entity->setVisible(visible);
                 }
             }

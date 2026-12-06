@@ -461,6 +461,15 @@ RS_Vector RS_Ellipse::getTangentDirection(const RS_Vector& point) const {
   * \author: Dongxu Li
   */
 void RS_Ellipse::updateLength() {
+    // Bounds are needed while loading and placing a figure. The elliptic
+    // integral is only needed by callers asking for the actual length.
+    m_ellipseLength.reset();
+}
+
+double RS_Ellipse::getLength() const {
+    if (m_ellipseLength)
+        return *m_ellipseLength;
+
     // EllipseBorderHelper class has a no-op calculateBorders() method
     EllipseBorderHelper e{*this};
 
@@ -474,7 +483,8 @@ void RS_Ellipse::updateLength() {
         std::swap(e.m_data.angle1, e.m_data.angle2);
         e.setReversed(false);
     }
-    m_cachedLength = e.getEllipseLength(e.m_data.angle1, e.m_data.angle2);
+    m_ellipseLength = e.getEllipseLength(e.m_data.angle1, e.m_data.angle2);
+    return *m_ellipseLength;
 }
 
 /**

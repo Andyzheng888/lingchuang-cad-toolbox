@@ -704,6 +704,28 @@ bool dwgRW::read(DRW_Interface *interface_, bool ext){
     if (!isOk)
         return false;
 
+    // R13–2000 objects are read by physical file offset. Small files can use
+    // the same in-memory reader as embedded DWGs, avoiding a stream seek for
+    // each scattered record read. Keep the streaming path for larger files.
+    constexpr std::streamoff maxBufferedSize = 64 * 1024 * 1024;
+    if (version == DRW::AC1012 || version == DRW::AC1014 ||
+        version == DRW::AC1015) {
+        filestr.seekg(0, std::ios::end);
+        const auto size = static_cast<std::streamoff>(filestr.tellg());
+        filestr.clear();
+        filestr.seekg(0, std::ios::beg);
+        if (size >= 6 && size <= maxBufferedSize) {
+            std::vector<std::uint8_t> contents(static_cast<std::size_t>(size));
+            if (!filestr.read(reinterpret_cast<char*>(contents.data()), size)) {
+                reader.reset();
+                error = DRW::BAD_OPEN;
+                return false;
+            }
+            reader.reset();
+            return readBuffer(contents.data(), contents.size(), interface_, ext);
+        }
+    }
+
     isOk = readInstalledReader();
     filestr.close();
 

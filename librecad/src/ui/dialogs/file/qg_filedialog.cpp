@@ -178,14 +178,19 @@ QString QG_FileDialog::getOpenFile(RS2::FormatType* type) {
     // read default settings:
     LC_GROUP("Paths");
     const QString defDir = LC_GET_STR("Open", RS_SYSTEM->getHomeDir());
+#ifdef DWGSUPPORT
+    const QString cadFilter = tr("CAD 图纸 (*.dwg *.dxf)");
+    const QString openFilter = LC_GET_STR("OpenFilter", cadFilter);
+#else
     const QString openFilter = LC_GET_STR("OpenFilter", fDxfrw);
+#endif
     LC_GROUP_END();
 
     RS_DEBUG->print("defDir: %s", defDir.toLatin1().data());
     QString fn = "";
     QStringList filters;
 #ifdef DWGSUPPORT
-    filters << fDxfrw << fDxf1 << fDwg << fLff << fCxf << fJww << fShp;
+    filters << cadFilter << fDxfrw << fDxf1 << fDwg << fLff << fCxf << fJww << fShp;
 #else
     filters << fDxfrw << fDxf1 << fLff << fCxf << fJww << fShp;
 #endif
@@ -214,6 +219,14 @@ QString QG_FileDialog::getOpenFile(RS2::FormatType* type) {
         fn = QDir::toNativeSeparators(QFileInfo(fn).absoluteFilePath());
 
         m_type = getType(selectedNameFilter());
+#ifdef DWGSUPPORT
+        // Windows accepts a full filename even when the active filter hides
+        // that extension. Route DWG by the selected file, including pasted paths.
+        if (fn.endsWith(QStringLiteral(".dwg"), Qt::CaseInsensitive))
+            m_type = RS2::FormatDWG;
+        else if (selectedNameFilter() == cadFilter || (m_type == RS2::FormatDWG && fn.endsWith(QStringLiteral(".dxf"), Qt::CaseInsensitive)))
+            m_type = RS2::FormatUnknown;
+#endif
         if (type != nullptr) {
             *type = m_type;
         }

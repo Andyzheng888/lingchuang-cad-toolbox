@@ -29,6 +29,8 @@
 #ifndef RS_ELLIPSE_H
 #define RS_ELLIPSE_H
 
+#include <optional>
+
 #include "lc_cachedlengthentity.h"
 
 class LC_Quadratic;
@@ -142,6 +144,7 @@ public:
     **/
     double getEllipseLength(double angle1, double angle2) const;
     double getEllipseLength(double angleLength) const;
+    double getLength() const override;
     RS_VectorSolutions getTangentPoint(const RS_Vector& point) const override;//find the tangential points seeing from given point
     RS_Vector getTangentDirection(const RS_Vector& point)const override;
     RS2::Ending getTrimPoint(const RS_Vector& trimCoord,
@@ -286,6 +289,7 @@ a quadratic contains coefficients for quadratic:
 
 protected:
     RS_EllipseData m_data; // fixme - renderperf - cache major and minor radiuses!
+    mutable std::optional<double> m_ellipseLength;
     void updateLength() override;
     RS_Vector doGetNearestPointOnEntity(const RS_Vector& coord,
                                       bool onEntity, double* dist, RS_Entity** entity) const override;
